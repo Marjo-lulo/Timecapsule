@@ -133,4 +133,30 @@ app.get("/me", { preHandler: requireAuth }, async (request, reply) => {
   return result.rows[0];
 });
 
+const createCapsuleSchema = z.object({
+  title: z.string().min(1).max(200),
+  message: z.string().max(5000),
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+  unlockRadiusM: z.number().int().min(5).max(1000).default(50),
+  unlockAt: z.string().datetime().optional(),
+  visibility: z.enum(["public", "private"]).default("public"),
+});
+
+app.post("/capsules", { preHandler: requireAuth }, async (request, reply) => {
+  const parsed = createCapsuleSchema.safeParse(request.body);
+  if (!parsed.success) {
+    return reply.code(400).send({ error: "Invalid input" });
+  }
+  const { title, message, latitude, longitude, unlockRadiusM, unlockAt, visibility } = parsed.data;
+
+  const result = await pool.query(
+    `INSERT INTO capsules (owner_id, title, message, location, unlock_radius_m, unlock_at, visibility)
+     VALUES ($1, $2, $3, ST_SetSRID(ST_MakePoint($4, $5), 4326)::geography, $6, $7, $8)
+     RETURNING id, title, unlock_radius_m, unlock_at, visibility, created_at`,
+    [request.user.id, title, message, longitude, latitude, unlockRadiusM, unlockAt ?? null, visibility]
+  );
+  return reply.code(201).send(result.rows[0]);
+});
+
 await app.listen({port: 3000, host: "0.0.0.0"});
