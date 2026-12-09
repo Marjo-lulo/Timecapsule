@@ -190,4 +190,53 @@ app.get("/capsules/nearby", { preHandler: requireAuth }, async (request, reply) 
   return result.rows;
 });
 
+const openSchema = z.object({
+  lat: z.number().min(-90).max(90),
+  lng: z.number().min(-180).max(180),
+});
+
+const idSchema = z.object({ id: z.string().uuid() });
+
+app.post("/capsules/:id/open", { preHandler: requireAuth }, async (request, reply) => {
+  const params = idSchema.safeParse(request.params);
+  const body = openSchema.safeParse(request.body);
+  if (!params.success || !body.success) {
+    return reply.code(400).send({ error: "Invalid input" });
+  }
+  const { id } = params.data;
+  const { lat, lng } = body.data;
+  const userId = request.user.id;
+
+  const result = await pool.query(
+    `SELECT c.title, c.message,
+            ST_DWithin(c.location, ST_SetSRID(ST_MakePoint($2, $3), 4326)::geography, c.unlock_radius_m) AS in_range,
+            (c.unlock_at IS NULL OR c.unlock_at <= now()) AS unlocked
+     FROM capsules c
+     WHERE c.id = $1
+       AND (c.visibility = 'public' OR c.owner_id = $4
+            OR EXISTS (SELECT 1 FROM capsule_recipients r
+                       WHERE r.capsule_id = c.id AND r.user_id = $4))`,
+    [id, lng, lat, userId]
+  );
+
+  const capsule = result.rows[0];
+  if (!capsule) {
+    return reply.code(404).send({ error: "Capsule not found" });
+  }
+  if (!capsule.in_range) {
+    return reply.code(403).send({ error: "You are too far away" });
+  }
+  if (!capsule.unlocked) {
+    return reply.code(403).send({ error: "Not unlocked yet" });
+  }
+
+  await pool.query(
+    `INSERT INTO capsule_opens (capsule_id, user_id)
+     VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+    [id, userId]
+  );
+
+  return { title: capsule.title, message: capsule.message };
+});
+
 await app.listen({port: 3000, host: "0.0.0.0"});
