@@ -159,4 +159,35 @@ app.post("/capsules", { preHandler: requireAuth }, async (request, reply) => {
   return reply.code(201).send(result.rows[0]);
 });
 
+const nearbySchema = z.object({
+  lat: z.coerce.number().min(-90).max(90),
+  lng: z.coerce.number().min(-180).max(180),
+  radius: z.coerce.number().int().min(1).max(5000).default(1000),
+});
+
+app.get("/capsules/nearby", { preHandler: requireAuth }, async (request, reply) => {
+  const parsed = nearbySchema.safeParse(request.query);
+  if (!parsed.success) {
+    return reply.code(400).send({ error: "Invalid input" });
+  }
+  const { lat, lng, radius } = parsed.data;
+
+  const result = await pool.query(
+    `SELECT id, title,
+            ST_Y(location::geometry) AS lat,
+            ST_X(location::geometry) AS lng,
+            ST_Distance(location, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography) AS distance_m,
+            unlock_at
+     FROM capsules
+     WHERE ST_DWithin(location, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography, $3)
+       AND (visibility = 'public' OR owner_id = $4
+            OR EXISTS (SELECT 1 FROM capsule_recipients r
+                       WHERE r.capsule_id = capsules.id AND r.user_id = $4))
+     ORDER BY distance_m
+     LIMIT 100`,
+    [lng, lat, radius, request.user.id]
+  );
+  return result.rows;
+});
+
 await app.listen({port: 3000, host: "0.0.0.0"});
