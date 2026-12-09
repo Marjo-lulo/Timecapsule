@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import MapView from "./MapView";
 import { api } from "./api";
 
 type User = { id: string; email: string; display_name: string };
@@ -41,5 +42,5 @@ export default function App() {
     );
   }
 
-  return <h1>Welcome, {user.display_name}</h1>;
+  return <MapView />;
 }

@@ -15,6 +15,7 @@
   --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
   --mono: ui-monospace, Consolas, monospace;
 
+  html, body, #root { height: 100%; margin: 0; }
   font: 18px/145% var(--sans);
   letter-spacing: 0.18px;
   color-scheme: light dark;
