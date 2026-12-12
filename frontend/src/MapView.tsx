@@ -12,7 +12,18 @@ type Capsule = {
   unlock_at: string | null;
 };
 
-type Position = { lat: number; lng: number };
+type Position = { lat: number; lng: number }; 
+
+function distanceM(a: Position, b: Position): number {
+  const R = 6371000;
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const dLat = toRad(b.lat - a.lat);
+  const dLng = toRad(b.lng - a.lng);
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
 
 export default function MapView() {
   const container = useRef<HTMLDivElement>(null);
@@ -32,6 +43,8 @@ export default function MapView() {
   const [unlockAt, setUnlockAt] = useState("");
   const [formMsg, setFormMsg] = useState("");
   const [burying, setBurying] = useState(false);
+
+  const lastFetch = useRef<{ pos: Position; refresh: number } | null>(null);
 
   useEffect(() => {
     if (!container.current) return;
@@ -90,11 +103,16 @@ export default function MapView() {
   }, [position]);
 
   useEffect(() => {
-    if (!position) return;
-    api<Capsule[]>(`/capsules/nearby?lat=${position.lat}&lng=${position.lng}&radius=2000`)
-      .then(setCapsules)
-      .catch(() => setStatus("Could not load capsules"));
-  }, [position?.lat, position?.lng, refresh]);
+  if (!position) return;
+  const last = lastFetch.current;
+  if (last && last.refresh === refresh && distanceM(last.pos, position) < 25) {
+    return;
+  }
+  lastFetch.current = { pos: position, refresh };
+  api<Capsule[]>(`/capsules/nearby?lat=${position.lat}&lng=${position.lng}&radius=2000`)
+    .then(setCapsules)
+    .catch(() => setStatus("Could not load capsules"));
+}, [position, refresh]);
 
   useEffect(() => {
   const layer = capsuleLayer.current;
@@ -104,8 +122,8 @@ export default function MapView() {
   capsules.forEach((c) => {
     const box = document.createElement("div");
 
-    const title = document.createElement("strong");
-    title.textContent = c.title;
+    const titleEl = document.createElement("strong");
+    titleEl.textContent = c.title;
 
     const info = document.createElement("div");
     info.textContent = `${Math.round(c.distance_m)} m away`;
@@ -137,7 +155,7 @@ export default function MapView() {
       }
     };
 
-    box.append(title, info, button, result);
+    box.append(titleEl, info, button, result);
 
     L.circleMarker([c.lat, c.lng], {
       radius: 10,
