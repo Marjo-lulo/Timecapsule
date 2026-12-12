@@ -8,7 +8,7 @@ import pg from "pg";
 import { z } from "zod";
 import argon2 from "argon2";
 
-export const app = Fastify({ logger: true });
+export const app = Fastify({ logger: true, trustProxy: true });
 
 await app.register(cookie);
 await app.register(jwt, {
