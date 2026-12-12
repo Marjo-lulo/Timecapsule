@@ -104,8 +104,8 @@ export default function MapView() {
   }, [capsules]);
 
   return (
-    <div style={{ position: "relative", height: "100%" }}>
-      <div ref={container} style={{ height: "100%" }} />
+    <div style={{ position: "relative", height: "100vh" }}>
+    <div ref={container} style={{ height: "100%", width: "100%" }} />
       <div
         style={{
           position: "absolute",
