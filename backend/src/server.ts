@@ -239,4 +239,9 @@ app.post("/capsules/:id/open", { preHandler: requireAuth }, async (request, repl
   return { title: capsule.title, message: capsule.message };
 });
 
+app.post("/auth/logout", async (request, reply) => {
+  reply.clearCookie("token", { path: "/" });
+  return { ok: true };
+});
+
 await app.listen({port: 3000, host: "0.0.0.0"});
