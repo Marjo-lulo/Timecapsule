@@ -16,6 +16,7 @@ type Position = { lat: number; lng: number };
 
 export default function MapView() {
   const container = useRef<HTMLDivElement>(null);
+  const positionRef = useRef<Position | null>(null);
   const map = useRef<L.Map | null>(null);
   const meMarker = useRef<L.CircleMarker | null>(null);
   const capsuleLayer = useRef<L.LayerGroup | null>(null);
@@ -50,7 +51,9 @@ export default function MapView() {
     }
     const id = navigator.geolocation.watchPosition(
       (pos) => {
-        setPosition({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+        const p = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        positionRef.current = p;
+        setPosition(p);
         setStatus("Location found");
       },
       (err) => setStatus(`Location error: ${err.message}`),
@@ -87,21 +90,59 @@ export default function MapView() {
   }, [position?.lat, position?.lng]);
 
   useEffect(() => {
-    const layer = capsuleLayer.current;
-    if (!layer) return;
-    layer.clearLayers();
-    capsules.forEach((c) => {
-      L.circleMarker([c.lat, c.lng], {
-        radius: 10,
-        color: "#ffffff",
-        weight: 3,
-        fillColor: "#dc2626",
-        fillOpacity: 1,
-      })
-        .bindPopup(`${c.title} (${Math.round(c.distance_m)} m)`)
-        .addTo(layer);
-    });
-  }, [capsules]);
+  const layer = capsuleLayer.current;
+  if (!layer) return;
+  layer.clearLayers();
+
+  capsules.forEach((c) => {
+    const box = document.createElement("div");
+
+    const title = document.createElement("strong");
+    title.textContent = c.title;
+
+    const info = document.createElement("div");
+    info.textContent = `${Math.round(c.distance_m)} m away`;
+
+    const result = document.createElement("div");
+    result.style.marginTop = "6px";
+
+    const button = document.createElement("button");
+    button.textContent = "Open";
+    button.style.marginTop = "6px";
+    button.onclick = async () => {
+      const pos = positionRef.current;
+      if (!pos) {
+        result.textContent = "No location yet";
+        return;
+      }
+      button.disabled = true;
+      result.textContent = "Opening...";
+      try {
+        const data = await api<{ title: string; message: string }>(
+          `/capsules/${c.id}/open`,
+          { lat: pos.lat, lng: pos.lng }
+        );
+        result.textContent = data.message || "(empty capsule)";
+      } catch (err) {
+        result.textContent = (err as Error).message;
+      } finally {
+        button.disabled = false;
+      }
+    };
+
+    box.append(title, info, button, result);
+
+    L.circleMarker([c.lat, c.lng], {
+      radius: 10,
+      color: "#ffffff",
+      weight: 3,
+      fillColor: "#dc2626",
+      fillOpacity: 1,
+    })
+      .bindPopup(box)
+      .addTo(layer);
+  });
+}, [capsules]);
 
   return (
     <div style={{ position: "relative", height: "100vh" }}>
