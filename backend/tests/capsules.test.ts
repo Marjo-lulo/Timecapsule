@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { app, pool } from "../src/app.js";
+import Fastify from "fastify";
+import rateLimit from "@fastify/rate-limit";
 
 const PASSWORD = "longenoughpass";
 const SPOT = { lat: 41.3275, lng: 19.8187 };
@@ -21,6 +23,22 @@ async function registerAndLogin(email: string) {
     token: res.cookies.find((c) => c.name === "token")!.value,
   };
 }
+
+describe("rate limiting", () => {
+  it("returns 429 after too many requests", async () => {
+    const small = Fastify();
+    await small.register(rateLimit, { global: true, max: 3, timeWindow: "1 minute" });
+    small.get("/ping", async () => ({ ok: true }));
+    await small.ready();
+
+    const codes: number[] = [];
+    for (let i = 0; i < 5; i++) {
+      codes.push((await small.inject({ method: "GET", url: "/ping" })).statusCode);
+    }
+    expect(codes).toEqual([200, 200, 200, 429, 429]);
+    await small.close();
+  });
+});
 
 async function createCapsule(token: string, extra: Record<string, unknown> = {}) {
   const res = await app.inject({

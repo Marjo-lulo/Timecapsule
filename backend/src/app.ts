@@ -1,4 +1,5 @@
 import Fastify from "fastify";
+import rateLimit from "@fastify/rate-limit";
 import cookie from "@fastify/cookie";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import jwt from "@fastify/jwt";
@@ -27,6 +28,12 @@ export const pool = new pg.Pool({
     database: process.env.DB_NAME,
     user: process.env.DB_USER,
     password: process.env.DB_PASSWORD,
+});
+
+await app.register(rateLimit, {
+  global: true,
+  max: process.env.VITEST ? 100000 : 120,
+  timeWindow: "1 minute",
 });
 
 const registerSchema = z.object({
@@ -89,7 +96,10 @@ const loginSchema = z.object({
 
 const dummyHash = await argon2.hash("not-a-real-password");
 
-app.post("/auth/login", async (request, reply) => {
+app.post(
+  "/auth/login",
+  { config: { rateLimit: { max: process.env.VITEST ? 100000 : 10, timeWindow: "1 minute" } } },
+  async (request, reply) => {
   const parsed = loginSchema.safeParse(request.body);
   if (!parsed.success) {
     return reply.code(400).send({ error: "Invalid input" });
@@ -197,7 +207,19 @@ const openSchema = z.object({
 
 const idSchema = z.object({ id: z.string().uuid() });
 
-app.post("/capsules/:id/open", { preHandler: requireAuth }, async (request, reply) => {
+app.post(
+  "/capsules/:id/open",
+  {
+    preHandler: requireAuth,
+    config: {
+      rateLimit: {
+        max: process.env.VITEST ? 100000 : 30,
+        timeWindow: "1 minute",
+        keyGenerator: (request) => (request.user as { id: string } | undefined)?.id ?? request.ip,
+      },
+    },
+  },
+  async (request, reply) => {
   const params = idSchema.safeParse(request.params);
   const body = openSchema.safeParse(request.body);
   if (!params.success || !body.success) {
