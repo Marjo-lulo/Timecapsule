@@ -26,6 +26,13 @@ export default function MapView() {
   const [capsules, setCapsules] = useState<Capsule[]>([]);
   const [status, setStatus] = useState("Waiting for location...");
 
+  const [refresh, setRefresh] = useState(0);
+  const [title, setTitle] = useState("");
+  const [message, setMessage] = useState("");
+  const [unlockAt, setUnlockAt] = useState("");
+  const [formMsg, setFormMsg] = useState("");
+  const [burying, setBurying] = useState(false);
+
   useEffect(() => {
     if (!container.current) return;
     const m = L.map(container.current).setView([41.3275, 19.8187], 16);
@@ -87,7 +94,7 @@ export default function MapView() {
     api<Capsule[]>(`/capsules/nearby?lat=${position.lat}&lng=${position.lng}&radius=2000`)
       .then(setCapsules)
       .catch(() => setStatus("Could not load capsules"));
-  }, [position?.lat, position?.lng]);
+  }, [position?.lat, position?.lng, refresh]);
 
   useEffect(() => {
   const layer = capsuleLayer.current;
@@ -144,6 +151,34 @@ export default function MapView() {
   });
 }, [capsules]);
 
+async function bury() {
+  const pos = positionRef.current;
+  if (!pos) {
+    setFormMsg("No location yet");
+    return;
+  }
+  setBurying(true);
+  setFormMsg("");
+  try {
+    await api("/capsules", {
+      title,
+      message,
+      latitude: pos.lat,
+      longitude: pos.lng,
+      ...(unlockAt ? { unlockAt: new Date(unlockAt).toISOString() } : {}),
+    });
+    setTitle("");
+    setMessage("");
+    setUnlockAt("");
+    setFormMsg("Buried!");
+    setRefresh((r) => r + 1);
+  } catch (err) {
+    setFormMsg((err as Error).message);
+  } finally {
+    setBurying(false);
+  }
+}
+
   return (
     <div style={{ position: "relative", height: "100vh" }}>
     <div ref={container} style={{ height: "100%", width: "100%" }} />
@@ -161,6 +196,36 @@ export default function MapView() {
       >
         {status} · {capsules.length} capsules nearby
       </div>
+        <div
+          ref={(el) => {
+            if (el) L.DomEvent.disableClickPropagation(el);
+          }}
+          style={{
+            position: "absolute",
+            bottom: 16,
+            left: 8,
+            zIndex: 1000,
+            background: "white",
+            color: "black",
+            padding: 8,
+            borderRadius: 4,
+            display: "grid",
+            gap: 6,
+            width: 240,
+          }}
+        >
+          <strong>Bury a capsule here</strong>
+          <input placeholder="Title" value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} />
+          <textarea placeholder="Message" value={message} maxLength={5000} onChange={(e) => setMessage(e.target.value)} />
+          <label style={{ fontSize: 12 }}>
+            Unlocks at (optional)
+            <input type="datetime-local" value={unlockAt} onChange={(e) => setUnlockAt(e.target.value)} />
+          </label>
+          <button onClick={bury} disabled={burying || !title}>
+            {burying ? "Burying..." : "Bury"}
+          </button>
+          {formMsg && <div>{formMsg}</div>}
+        </div>
     </div>
   );
 }
