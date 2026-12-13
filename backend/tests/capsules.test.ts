@@ -93,7 +93,7 @@ describe("POST /capsules/:id/open", () => {
   it("refuses when too far away, without leaking the message", async () => {
     const id = await createCapsule(owner.token);
     const res = await open(stranger.token, id, SIXTY_M_AWAY);
-    expect(res.statusCode).toBe(403);
+    expect(res.statusCode).toBe(404);
     expect(res.body).not.toContain("secret message");
   });
 
